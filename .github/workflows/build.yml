@@ -1,0 +1,220 @@
+name: Build Binary
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: '目标运行平台（选择要打包的二进制平台）'
+        required: true
+        default: 'linux-amd64'
+        type: choice
+        options:
+          - linux-amd64
+          - linux-arm64
+          - windows-x64
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ inputs.platform }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve target platform and version metadata
+        id: meta
+        shell: bash
+        env:
+          TARGET_PLATFORM: ${{ inputs.platform }}
+          GIT_REF_NAME: ${{ github.ref_name }}
+          GIT_REF_TYPE: ${{ github.ref_type }}
+          GIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          case "$TARGET_PLATFORM" in
+            linux-amd64)
+              echo "goos=linux" >> "$GITHUB_OUTPUT"
+              echo "goarch=amd64" >> "$GITHUB_OUTPUT"
+              echo "bin_name=docnumhub" >> "$GITHUB_OUTPUT"
+              echo "platform_label=Linux x86_64 (amd64)" >> "$GITHUB_OUTPUT"
+              echo "run_cmd=./docnumhub --listen 0.0.0.0:8080" >> "$GITHUB_OUTPUT"
+              ;;
+            linux-arm64)
+              echo "goos=linux" >> "$GITHUB_OUTPUT"
+              echo "goarch=arm64" >> "$GITHUB_OUTPUT"
+              echo "bin_name=docnumhub" >> "$GITHUB_OUTPUT"
+              echo "platform_label=Linux ARM64 (arm64)" >> "$GITHUB_OUTPUT"
+              echo "run_cmd=./docnumhub --listen 0.0.0.0:8080" >> "$GITHUB_OUTPUT"
+              ;;
+            windows-x64)
+              echo "goos=windows" >> "$GITHUB_OUTPUT"
+              echo "goarch=amd64" >> "$GITHUB_OUTPUT"
+              echo "bin_name=docnumhub.exe" >> "$GITHUB_OUTPUT"
+              echo "platform_label=Windows x64 (amd64)" >> "$GITHUB_OUTPUT"
+              echo "run_cmd=.\\docnumhub.exe --listen 0.0.0.0:8080" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Unsupported platform input: $TARGET_PLATFORM"
+              exit 1
+              ;;
+          esac
+
+          echo "artifact_name=docnumhub-$TARGET_PLATFORM" >> "$GITHUB_OUTPUT"
+          if [ "$GIT_REF_TYPE" = "tag" ]; then
+            VERSION="$GIT_REF_NAME"
+          else
+            VERSION="0.1.0"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GIT_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "build_time=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build frontend (including Chrome 82 gate)
+        working-directory: web
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+
+      - name: Run Go vet and tests (native runner)
+        shell: bash
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          go vet ./cmd/... ./internal/...
+          go test ./... -count=1
+
+      - name: Build target binary (CGO_ENABLED=0)
+        shell: bash
+        env:
+          TARGET_GOOS: ${{ steps.meta.outputs.goos }}
+          TARGET_GOARCH: ${{ steps.meta.outputs.goarch }}
+          OUTPUT_BIN: dist-artifact/${{ steps.meta.outputs.bin_name }}
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          GIT_SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          BUILD_TIME: ${{ steps.meta.outputs.build_time }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-artifact
+          LDFLAGS="-s -w -X main.version=${APP_VERSION} -X main.gitCommit=${GIT_SHORT_SHA} -X main.buildTime=${BUILD_TIME}"
+          CGO_ENABLED=0 GOOS="$TARGET_GOOS" GOARCH="$TARGET_GOARCH" \
+            go build -trimpath -ldflags "$LDFLAGS" -o "$OUTPUT_BIN" ./cmd/docnumhub
+
+      - name: Compute SHA-256 and file size
+        id: checksum
+        shell: bash
+        env:
+          OUTPUT_BIN: dist-artifact/${{ steps.meta.outputs.bin_name }}
+        run: |
+          set -euo pipefail
+          SHA256=$(sha256sum "$OUTPUT_BIN" | awk '{print $1}')
+          SIZE_BYTES=$(stat -c '%s' "$OUTPUT_BIN")
+          SIZE_MIB=$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=$SIZE_BYTES" >> "$GITHUB_OUTPUT"
+          echo "size_mib=$SIZE_MIB" >> "$GITHUB_OUTPUT"
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: dist-artifact/${{ steps.meta.outputs.bin_name }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write friendly job summary
+        shell: bash
+        env:
+          SUMMARY_PLATFORM_INPUT: ${{ inputs.platform }}
+          SUMMARY_PLATFORM_LABEL: ${{ steps.meta.outputs.platform_label }}
+          SUMMARY_GOOS: ${{ steps.meta.outputs.goos }}
+          SUMMARY_GOARCH: ${{ steps.meta.outputs.goarch }}
+          SUMMARY_BIN_NAME: ${{ steps.meta.outputs.bin_name }}
+          SUMMARY_ARTIFACT_NAME: ${{ steps.meta.outputs.artifact_name }}
+          SUMMARY_VERSION: ${{ steps.meta.outputs.version }}
+          SUMMARY_SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          SUMMARY_BUILD_TIME: ${{ steps.meta.outputs.build_time }}
+          SUMMARY_SHA256: ${{ steps.checksum.outputs.sha256 }}
+          SUMMARY_SIZE_BYTES: ${{ steps.checksum.outputs.size_bytes }}
+          SUMMARY_SIZE_MIB: ${{ steps.checksum.outputs.size_mib }}
+          SUMMARY_RUN_CMD: ${{ steps.meta.outputs.run_cmd }}
+          SUMMARY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUMMARY_COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+          GITHUB_ACTOR_NAME: ${{ github.actor }}
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const e = process.env;
+          const isWin = e.SUMMARY_PLATFORM_INPUT === 'windows-x64';
+          const unpackNote = isWin
+            ? `解压 \`${e.SUMMARY_ARTIFACT_NAME}.zip\`，得到 \`${e.SUMMARY_BIN_NAME}\`，可直接运行，无需安装 Python 或 Visual C++ 运行库。`
+            : `解压 \`${e.SUMMARY_ARTIFACT_NAME}.zip\`，得到无扩展名的 \`${e.SUMMARY_BIN_NAME}\`（纯 Go 静态编译 \`CGO_ENABLED=0\`，不依赖目标机器动态库或 Python）。`;
+          const otherPlatforms = isWin
+            ? '<details>\n<summary>查看 Linux 平台的解压与运行方式</summary>\n\n```bash\nchmod +x ./docnumhub\n./docnumhub --listen 0.0.0.0:8080\n```\n\n</details>'
+            : '<details>\n<summary>查看 Windows 平台的解压与运行方式</summary>\n\n```powershell\n.\\docnumhub.exe --listen 0.0.0.0:8080\n```\n\n</details>';
+          const sizeBytes = Number(e.SUMMARY_SIZE_BYTES).toLocaleString('en-US');
+          const lines = [
+            '# 🚀 DocNum Hub 构建成功',
+            '',
+            `> **本次目标平台**：${e.SUMMARY_PLATFORM_LABEL} ｜ 二进制已内嵌最新 React 前端（\`web/dist\`），可直接部署运行。`,
+            '',
+            '## 1. 构建信息一览',
+            '',
+            '| 项目 | 内容 |',
+            '| --- | --- |',
+            `| 手动输入参数 \`platform\` | \`${e.SUMMARY_PLATFORM_INPUT}\` |`,
+            `| Go 目标平台 | \`GOOS=${e.SUMMARY_GOOS}\` / \`GOARCH=${e.SUMMARY_GOARCH}\` / \`CGO_ENABLED=0\` |`,
+            `| 压缩包内二进制文件名 | \`${e.SUMMARY_BIN_NAME}\` |`,
+            `| Artifact 下载名称 | \`${e.SUMMARY_ARTIFACT_NAME}\` |`,
+            `| 版本号 / Commit | \`${e.SUMMARY_VERSION}\` / [\`${e.SUMMARY_SHORT_SHA}\`](${e.SUMMARY_COMMIT_URL}) |`,
+            `| 构建时间（UTC） | \`${e.SUMMARY_BUILD_TIME}\` |`,
+            `| 二进制文件大小 | **${e.SUMMARY_SIZE_MIB} MiB**（${sizeBytes} 字节） |`,
+            '| Artifact 保留时间 | 30 天（自构建完成起算） |',
+            `| 触发人 | @${e.GITHUB_ACTOR_NAME} |`,
+            '',
+            '## 2. 文件完整性校验（SHA-256）',
+            '',
+            '```text',
+            `${e.SUMMARY_SHA256}  ${e.SUMMARY_BIN_NAME}`,
+            '```',
+            '',
+            '## 3. 如何下载产物',
+            '',
+            `1. 打开本次 [Actions 运行详情页](${e.SUMMARY_RUN_URL})。`,
+            `2. 滚动到 **Artifacts** 区域，点击 **\`${e.SUMMARY_ARTIFACT_NAME}\`** 下载 ZIP 压缩包。`,
+            `3. ${unpackNote}`,
+            '',
+            '## 4. 快速启动与首次登录',
+            '',
+            isWin ? '```powershell' : '```bash',
+            e.SUMMARY_RUN_CMD,
+            '```',
+            '',
+            otherPlatforms,
+            '',
+            '- **默认超级管理员**：用户名 `admin`，初始密码 `admin@1234`（仅数据库首次初始化时自动创建，首次登录强制修改密码）。',
+            '- **默认监听地址**：`127.0.0.1:8080`（对外提供服务请按上面命令改为 `0.0.0.0:8080`，也可在生成的 `config.json` 中调整）。',
+            '- **浏览器要求**：兼容 Google Chrome 82 及以上（Blink/V8 M82 能力基线）。',
+            '',
+          ];
+          fs.appendFileSync(e.GITHUB_STEP_SUMMARY, lines.join('\n'), 'utf8');
+          NODE
