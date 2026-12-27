@@ -1,0 +1,23 @@
+{
+  "listen_addr": "0.0.0.0:8080",
+  "data_dir": "./data",
+  "backup_dir": "./data/backups",
+  "export_dir": "./data/exports",
+  "db_busy_timeout_ms": 5000,
+  "write_queue_timeout_ms": 8000,
+  "tx_timeout_ms": 15000,
+  "db_max_open_conns": 32,
+  "jwt_secret": "",
+  "jwt_issuer": "docnumhub",
+  "jwt_audience": "docnumhub-web",
+  "jwt_ttl_minutes": 30,
+  "bcrypt_cost": 12,
+  "auto_migrate": true,
+  "export_worker_concurrency": 2,
+  "export_default_retention": 10,
+  "trusted_proxies": ["127.0.0.1/32"],
+  "https_enabled": false,
+  "default_admin_enabled": true,
+  "default_admin_username": "admin",
+  "default_admin_password": "admin@1234"
+}

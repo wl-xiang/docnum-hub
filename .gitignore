@@ -1,0 +1,17 @@
+node_modules/
+web/node_modules/
+e2e-legacy/node_modules/
+*.exe
+*.exe~
+*.test
+*.out
+data/
+backups/
+exports/
+config.json
+logs/
+test-results/
+e2e-legacy/.browsers/
+e2e-legacy/results/
+.DS_Store
+Thumbs.db
