@@ -84,12 +84,8 @@ func (s *Server) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Username = strings.TrimSpace(body.Username)
 	body.DisplayName = strings.TrimSpace(body.DisplayName)
-	if !validUsername(body.Username) {
-		s.fail(w, r, platform.BadRequest("INVALID_USERNAME", "登录名须为 3–64 位字母、数字或 . _ - @ 字符"))
-		return
-	}
-	if body.DisplayName == "" || utf8.RuneCountInString(body.DisplayName) > 64 {
-		s.fail(w, r, platform.BadRequest("INVALID_DISPLAY_NAME", "显示姓名不能为空且不能超过 64 个字符"))
+	if err := validateNewUserFields(body.Username, body.DisplayName); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	initialPassword := body.Password
@@ -111,17 +107,16 @@ func (s *Server) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	id := platform.UUID()
-	now := platform.NowMillis()
+	id := ""
 	u, _ := auth.UserFrom(r.Context())
 	m := s.metaFrom(r)
 	err = s.db.WithWriteTx(r.Context(), func(ctx context.Context, conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx, `INSERT INTO users(id, username, password_hash, display_name, status, must_change_password, token_version, created_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, 'active', 1, 1, ?, ?, ?)`, id, body.Username, hash, body.DisplayName, u.ID, now, now); err != nil {
-			return err
-		}
-		return auditlog.Write(ctx, conn, auditlog.Entry{ActorID: u.ID, Action: "user_created", TargetType: "user", TargetID: id,
-			After: map[string]any{"username": body.Username, "display_name": body.DisplayName}, IP: m.IP, UserAgent: m.UserAgent, RequestID: m.RequestID})
+		var txErr error
+		id, txErr = createUserRecord(ctx, conn, newUserRecord{
+			Username: body.Username, DisplayName: body.DisplayName, PasswordHash: hash,
+			MustChangePassword: true, ActorID: u.ID, Meta: m,
+		})
+		return txErr
 	})
 	if err != nil {
 		if platform.IsUniqueViolation(err) {

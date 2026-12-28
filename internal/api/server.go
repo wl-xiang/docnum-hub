@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -122,7 +123,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		platform.WriteJSON(w, ae.Status, map[string]any{"error": ae, "request_id": middleware.GetReqID(r.Context())})
 		return
 	}
-	slog.Error("未处理的请求错误", "method", r.Method, "path", r.URL.Path, "error", err, "request_id", middleware.GetReqID(r.Context()))
+	slog.Error(fmt.Sprintf("未处理的请求错误：%s %s，请求 %s，错误：%v", r.Method, r.URL.Path, middleware.GetReqID(r.Context()), err))
 	ae = platform.Err(http.StatusInternalServerError, "INTERNAL_ERROR", "服务器处理请求时发生内部错误，请稍后重试")
 	platform.WriteJSON(w, ae.Status, map[string]any{"error": ae, "request_id": middleware.GetReqID(r.Context())})
 }
@@ -209,6 +210,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/admin/users/{uid}/super-admin", s.handleAdminGrantSuper)
 					r.Delete("/admin/users/{uid}/super-admin", s.handleAdminRevokeSuper)
 					r.Get("/admin/audit-logs", s.handleAdminAuditLogs)
+					r.Post("/admin/test-data", s.handleGenerateTestData)
 					r.Post("/workspaces", s.handleCreateWorkspace)
 				})
 

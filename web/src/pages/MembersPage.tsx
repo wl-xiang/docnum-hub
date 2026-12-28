@@ -5,7 +5,7 @@ import { apiRequest, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { MemberItem } from '../types';
 import {
-  AlertBox, Badge, Button, Card, ConfirmModal, EmptyState, Field, Input, Modal, PageHeader, Spinner, useToast,
+  AlertBox, Badge, Button, Card, Checkbox, ConfirmModal, EmptyState, Field, Input, Modal, PageHeader, Select, Spinner, useToast,
 } from '../components/ui';
 
 function RolesCheckboxes({ roles, onChange }: { roles: string[]; onChange: (r: string[]) => void }) {
@@ -15,20 +15,14 @@ function RolesCheckboxes({ roles, onChange }: { roles: string[]; onChange: (r: s
   };
   return (
     <div className="stack-10">
-      <label className="flex items-start cursor-pointer rounded-lg border border-slate-200 p-3 bg-white">
-        <input type="checkbox" className="mt-0.5 mr-2.5 h-4 w-4" checked={roles.indexOf('workspace_admin') >= 0} onChange={(e) => toggle('workspace_admin', e.target.checked)} />
-        <span>
-          <span className="block text-sm font-medium text-slate-800">工作区管理员</span>
-          <span className="block text-xs text-slate-500 mt-0.5">管理模板、成员、导出与审计。注意：只有管理员角色本身不能审核文号，审核必须另勾审核员。</span>
-        </span>
-      </label>
-      <label className="flex items-start cursor-pointer rounded-lg border border-slate-200 p-3 bg-white">
-        <input type="checkbox" className="mt-0.5 mr-2.5 h-4 w-4" checked={roles.indexOf('reviewer') >= 0} onChange={(e) => toggle('reviewer', e.target.checked)} />
-        <span>
-          <span className="block text-sm font-medium text-slate-800">审核员</span>
-          <span className="block text-xs text-slate-500 mt-0.5">审核通过/驳回待审核申请，并可查看全部号码明细。仅审核员不能编辑模板。</span>
-        </span>
-      </label>
+      <Checkbox align="start" className="w-full rounded-lg border border-slate-200 p-3 bg-white" checked={roles.indexOf('workspace_admin') >= 0} onChange={(v) => toggle('workspace_admin', v)}>
+        <span className="block text-sm font-medium text-slate-800">工作区管理员</span>
+        <span className="block text-xs text-slate-500 mt-0.5">管理模板、成员、导出与审计。注意：只有管理员角色本身不能审核文号，审核必须另勾审核员。</span>
+      </Checkbox>
+      <Checkbox align="start" className="w-full rounded-lg border border-slate-200 p-3 bg-white" checked={roles.indexOf('reviewer') >= 0} onChange={(v) => toggle('reviewer', v)}>
+        <span className="block text-sm font-medium text-slate-800">审核员</span>
+        <span className="block text-xs text-slate-500 mt-0.5">审核通过/驳回待审核申请，并可查看全部号码明细。仅审核员不能编辑模板。</span>
+      </Checkbox>
       <p className="text-xs text-slate-500 m-0">两项均不勾选时为普通成员：只能申请文号、查看自己的申请与本人待审核占用。</p>
     </div>
   );
@@ -177,10 +171,10 @@ export default function MembersPage() {
           {modalError && <AlertBox kind="error">{modalError}</AlertBox>}
           <Field label="按用户名或用户 ID 查找" required>
             <div className="flex items-center inline-8">
-              <select className="select-base w-32 shrink-0" value={identifierType} onChange={(e) => setIdentifierType(e.target.value as 'username' | 'user_id')}>
+              <Select className="w-32 shrink-0" value={identifierType} onChange={(e) => setIdentifierType(e.target.value as 'username' | 'user_id')}>
                 <option value="username">登录用户名</option>
                 <option value="user_id">用户 ID</option>
-              </select>
+              </Select>
               <Input value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder={identifierType === 'username' ? '如 zhangsan' : '输入完整用户 UUID'} required />
             </div>
           </Field>

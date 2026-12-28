@@ -200,3 +200,42 @@ export interface AdminUserItem {
   last_login_at: string | null;
   created_at: string;
 }
+
+export interface TestDataMember {
+  workspace_id: string;
+  workspace_name: string;
+  workspace_code: string;
+  roles: string[];
+}
+
+export interface TestDataUser {
+  id: string;
+  username: string;
+  display_name: string;
+  joined: boolean;
+  workspaces: TestDataMember[];
+}
+
+export interface TestDataWorkspaceMember {
+  user_id: string;
+  username: string;
+  display_name: string;
+  roles: string[];
+}
+
+export interface TestDataWorkspace {
+  id: string;
+  name: string;
+  code: string;
+  members: TestDataWorkspaceMember[];
+}
+
+export interface TestDataResult {
+  password: string;
+  workspace_count: number;
+  user_count: number;
+  joined_user_count: number;
+  unjoined_user_count: number;
+  workspaces: TestDataWorkspace[];
+  users: TestDataUser[];
+}

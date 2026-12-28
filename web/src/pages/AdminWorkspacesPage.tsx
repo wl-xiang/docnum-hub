@@ -5,7 +5,7 @@ import { apiRequest, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { AdminUserItem, Paged, WorkspaceSummary } from '../types';
 import {
-  AlertBox, Badge, Button, Card, ConfirmModal, EmptyState, Field, Input, Modal, PageHeader, Spinner, useToast,
+  AlertBox, Badge, Button, Card, ConfirmModal, EmptyState, Field, Input, Modal, MultiSelect, PageHeader, Spinner, useToast,
 } from '../components/ui';
 
 export default function AdminWorkspacesPage() {
@@ -124,10 +124,14 @@ export default function AdminWorkspacesPage() {
               <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="如 BGS-GWK" required />
             </Field>
           </div>
-          <Field label="指定初始工作区管理员（按住 Ctrl 可多选）" hint="可不选，稍后在工作区成员页添加；被选中用户会获得该工作区的 workspace_admin 角色">
-            <select multiple size={6} className="input-base py-2" value={adminIds} onChange={(e) => setAdminIds((Array.prototype.slice.call(e.target.selectedOptions) as HTMLOptionElement[]).map((o) => o.value))}>
-              {(usersQ.data?.items || []).map((u) => <option key={u.id} value={u.id}>{u.display_name}（@{u.username}）</option>)}
-            </select>
+          <Field label="指定初始工作区管理员（可多选）" hint="可不选，稍后在工作区成员页添加；被选中用户会获得该工作区的 workspace_admin 角色">
+            <MultiSelect
+              aria-label="指定初始工作区管理员"
+              placeholder={usersQ.isLoading ? '正在加载用户…' : '点击选择管理员（可多选）'}
+              options={(usersQ.data?.items || []).map((u) => ({ value: u.id, label: u.display_name + '（@' + u.username + '）' }))}
+              value={adminIds}
+              onChange={setAdminIds}
+            />
           </Field>
         </form>
       </Modal>

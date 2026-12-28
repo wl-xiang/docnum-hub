@@ -5,8 +5,10 @@ import { apiRequest, ApiError, downloadJobFile, formatBytes, formatDateTime } fr
 import { useAuth } from '../auth/AuthContext';
 import type { ExportJob, ExportListResponse, TemplateItem, WorkspaceSettings } from '../types';
 import {
-  AlertBox, Badge, Button, Card, EmptyState, Field, Input, PageHeader, Pagination, Select, Spinner, StatusBadge, useToast,
+  AlertBox, Badge, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Pagination, Select, Spinner, StatusBadge, useToast,
 } from '../components/ui';
+
+const timezoneOptions = ['Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Macau', 'Asia/Taipei', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Seoul', 'UTC'];
 
 export default function ExportsPage() {
   const { currentWorkspaceId } = useAuth();
@@ -182,22 +184,25 @@ export default function ExportsPage() {
         <Card>
           <form onSubmit={saveSettings} className="p-5 stack-14">
             <h3 className="text-base font-semibold text-slate-900 m-0">定时导出设置</h3>
-            <label className="flex items-center text-sm text-slate-800 font-medium cursor-pointer">
-              <input type="checkbox" className="h-4 w-4 mr-2" checked={exportEnabled} onChange={(e) => setExportEnabled(e.target.checked)} />
+            <Checkbox checked={exportEnabled} onChange={setExportEnabled} className="text-sm text-slate-800 font-medium">
               启用每日定时自动导出（默认仅导出审核通过记录）
-            </label>
+            </Checkbox>
             <div className="grid-cards-2">
               <Field label="每日执行时间" required hint="按下方时区解释，24 小时制">
                 <Input type="time" value={exportTime} onChange={(e) => setExportTime(e.target.value)} required />
               </Field>
               <Field label="时区（IANA）" required>
-                <Input value={exportTz} onChange={(e) => setExportTz(e.target.value)} list="tz-options" required />
-                <datalist id="tz-options">
-                  <option value="Asia/Shanghai">中国标准时间 UTC+8</option>
-                  <option value="Asia/Hong_Kong">香港时间 UTC+8</option>
-                  <option value="Asia/Singapore">新加坡时间 UTC+8</option>
-                  <option value="UTC">协调世界时 UTC</option>
-                </datalist>
+                <Select value={exportTz} onChange={(e) => setExportTz(e.target.value)} required>
+                  {exportTz && timezoneOptions.indexOf(exportTz) < 0 && <option value={exportTz}>{exportTz}</option>}
+                  <option value="Asia/Shanghai">Asia/Shanghai（中国标准时间 UTC+8）</option>
+                  <option value="Asia/Hong_Kong">Asia/Hong_Kong（香港时间 UTC+8）</option>
+                  <option value="Asia/Macau">Asia/Macau（澳门时间 UTC+8）</option>
+                  <option value="Asia/Taipei">Asia/Taipei（台北时间 UTC+8）</option>
+                  <option value="Asia/Singapore">Asia/Singapore（新加坡时间 UTC+8）</option>
+                  <option value="Asia/Tokyo">Asia/Tokyo（日本时间 UTC+9）</option>
+                  <option value="Asia/Seoul">Asia/Seoul（韩国时间 UTC+9）</option>
+                  <option value="UTC">UTC（协调世界时）</option>
+                </Select>
               </Field>
             </div>
             <Field label="成功文件保留份数" required hint="超出的历史文件会自动清理；任务记录仍保留并提示文件已过期，范围 1–100 份">

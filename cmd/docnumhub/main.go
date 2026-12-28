@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,14 +16,12 @@ import (
 	"time"
 
 	"docnumhub/internal/api"
-	"docnumhub/internal/auth"
 	"docnumhub/internal/bootstrap"
 	"docnumhub/internal/config"
 	"docnumhub/internal/exporter"
-	"docnumhub/internal/platform"
+	"docnumhub/internal/logging"
 	"docnumhub/internal/store"
 	"docnumhub/internal/syslock"
-	"golang.org/x/term"
 )
 
 var (
@@ -43,8 +40,6 @@ func main() {
 func run(args []string) error {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
-		case "init-admin":
-			return runInitAdmin(args[1:])
 		case "backup":
 			return runBackupCLI(args[1:])
 		case "version":
@@ -55,7 +50,7 @@ func run(args []string) error {
 			printUsage()
 			return nil
 		default:
-			return fmt.Errorf("未知子命令 %s（可用：init-admin、backup、version）", args[0])
+			return fmt.Errorf("未知子命令 %s（可用：backup、version）", args[0])
 		}
 	}
 	return runServer(args)
@@ -65,8 +60,7 @@ func printUsage() {
 	fmt.Println(`docnumhub - 政府公文文号分发平台
 
 用法：
-  docnumhub [flags]                         启动服务（首次自动生成 config.json、随机密钥与默认超管 admin/admin@1234）
-  docnumhub init-admin [flags]              初始化或重置超级管理员
+  docnumhub [flags]                         启动服务（首次自动生成 config.json 与随机密钥；内置管理员 admin/admin@1234）
   docnumhub backup [--config path]          手动执行一次 SQLite 在线一致性备份
   docnumhub version                         查看版本信息
 
@@ -75,14 +69,7 @@ func printUsage() {
   --listen <addr>       监听地址，默认 127.0.0.1:8080
   --data-dir <dir>      数据目录
   --jwt-ttl <分钟>      JWT 有效期（10–120，默认 30）
-  --bcrypt-cost <10-14> bcrypt 代价因子（默认 12）
-
-init-admin 参数：
-  --config <path>       配置文件路径
-  --data-dir <dir>      数据目录（如使用独立部署目录）
-  --username <name>     管理员登录名，默认 admin
-  --display-name <名>   显示姓名，默认“超级管理员”
-  --password <pwd>      初始密码（10–72 字节，含字母+数字或符号）；不传则终端交互输入`)
+  --bcrypt-cost <10-14> bcrypt 代价因子（默认 12）`)
 }
 
 func runServer(args []string) error {
@@ -90,7 +77,7 @@ func runServer(args []string) error {
 	if err != nil {
 		return fmt.Errorf("加载配置失败: %w", err)
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	logger := slog.New(logging.New(os.Stdout))
 	slog.SetDefault(logger)
 
 	db, err := store.Open(cfg)
@@ -114,15 +101,21 @@ func runServer(args []string) error {
 		if mErr != nil {
 			return fmt.Errorf("数据库迁移失败: %w", mErr)
 		}
-		logger.Info("数据库迁移检查完成", "previous_version", versionNum, "current_version", migratedTo)
+		if versionNum == migratedTo {
+			logger.Info(fmt.Sprintf("数据库结构检查完成，当前版本 %d", migratedTo))
+		} else {
+			logger.Info(fmt.Sprintf("数据库迁移完成：版本 %d → %d", versionNum, migratedTo))
+		}
 	} else if _, mErr := store.Migrate(context.Background(), db.DB, ""); mErr != nil {
 		return fmt.Errorf("数据库版本校验失败（请确认 auto_migrate 或先手动迁移）: %w", mErr)
 	}
 
-	if seeded, adminName, sErr := bootstrap.EnsureDefaultSuperAdmin(context.Background(), db, cfg); sErr != nil {
-		return fmt.Errorf("初始化默认超级管理员失败: %w", sErr)
-	} else if seeded {
-		logger.Warn("已创建默认超级管理员账号，首次登录须修改初始密码", "username", adminName)
+	if created, reset, sErr := bootstrap.EnsureDefaultSuperAdmin(context.Background(), db, cfg); sErr != nil {
+		return fmt.Errorf("初始化内置管理员失败: %w", sErr)
+	} else if created {
+		logger.Info(fmt.Sprintf("已创建内置管理员账号 %s", bootstrap.DefaultUsername))
+	} else if reset {
+		logger.Warn(fmt.Sprintf("内置管理员 %s 的密码已重置为默认密码", bootstrap.DefaultUsername))
 	}
 
 	exp := exporter.NewManager(db.DB, cfg)
@@ -138,7 +131,7 @@ func runServer(args []string) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("服务已启动", "listen", cfg.ListenAddr, "version", version)
+		logger.Info(fmt.Sprintf("服务已启动，监听地址 %s，版本 %s", cfg.ListenAddr, version))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -152,13 +145,13 @@ func runServer(args []string) error {
 	case err := <-errCh:
 		return err
 	case sig := <-sigCh:
-		logger.Info("收到停机信号，开始优雅停机", "signal", sig.String())
+		logger.Info(fmt.Sprintf("收到停机信号 %s，开始优雅停机", sig.String()))
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		logger.Error("HTTP 优雅停机超时", "error", err)
+		logger.Error(fmt.Sprintf("HTTP 优雅停机超时：%v", err))
 		_ = srv.Close()
 	}
 	exp.Stop(shutdownCtx)
@@ -175,107 +168,6 @@ func resolveInitConfig(configPath, dataDir string) (config.Config, error) {
 		args = append(args, "--data-dir", dataDir)
 	}
 	return config.Load(args)
-}
-
-func runInitAdmin(args []string) error {
-	fs := flag.NewFlagSet("init-admin", flag.ContinueOnError)
-	configPath := fs.String("config", "", "配置文件路径")
-	dataDir := fs.String("data-dir", "", "数据目录")
-	username := fs.String("username", "admin", "登录名")
-	displayName := fs.String("display-name", "超级管理员", "显示姓名")
-	password := fs.String("password", "", "初始密码（留空交互输入）")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	cfg, err := resolveInitConfig(*configPath, *dataDir)
-	if err != nil {
-		return err
-	}
-	*username = strings.TrimSpace(*username)
-	if len(*username) < 3 || len(*username) > 64 {
-		return errors.New("管理员登录名长度须为 3–64 位")
-	}
-	mustChange := 0
-	pw := *password
-	if pw == "" {
-		if term.IsTerminal(int(os.Stdin.Fd())) {
-			fmt.Printf("请输入管理员密码（10–72 字节，含字母+数字或符号，输入不回显）：")
-			b1, rErr := term.ReadPassword(int(os.Stdin.Fd()))
-			fmt.Println()
-			if rErr != nil {
-				return rErr
-			}
-			fmt.Printf("请再次输入密码确认：")
-			b2, rErr := term.ReadPassword(int(os.Stdin.Fd()))
-			fmt.Println()
-			if rErr != nil {
-				return rErr
-			}
-			if string(b1) != string(b2) {
-				return errors.New("两次输入的密码不一致")
-			}
-			pw = string(b1)
-		} else {
-			generated, gErr := platform.RandomPassword(16)
-			if gErr != nil {
-				return gErr
-			}
-			pw = generated
-			mustChange = 1
-		}
-	}
-	if err := platform.ValidatePassword(pw); err != nil {
-		return err
-	}
-	hash, err := auth.HashPassword(pw, cfg.BcryptCost)
-	if err != nil {
-		return err
-	}
-	db, err := store.Open(cfg)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	if _, err := store.Migrate(context.Background(), db.DB, cfg.BackupDir); err != nil {
-		return fmt.Errorf("迁移数据库失败: %w", err)
-	}
-	now := platform.NowMillis()
-	var savedID string
-	created := false
-	err = db.WithWriteTx(context.Background(), func(ctx context.Context, conn *sql.Conn) error {
-		var existingID string
-		qErr := conn.QueryRowContext(ctx, "SELECT id FROM users WHERE username=?", *username).Scan(&existingID)
-		if qErr == sql.ErrNoRows {
-			savedID = platform.UUID()
-			created = true
-			if _, err := conn.ExecContext(ctx, `INSERT INTO users(id, username, password_hash, display_name, status, must_change_password, token_version, created_at, updated_at)
-VALUES (?, ?, ?, ?, 'active', ?, 1, ?, ?)`, savedID, *username, hash, *displayName, mustChange, now, now); err != nil {
-				return err
-			}
-		} else if qErr != nil {
-			return qErr
-		} else {
-			savedID = existingID
-			if _, err := conn.ExecContext(ctx, `UPDATE users SET password_hash=?, display_name=?, status='active', must_change_password=?, token_version=token_version+1, updated_at=? WHERE id=?`,
-				hash, *displayName, mustChange, now, savedID); err != nil {
-				return err
-			}
-		}
-		_, err := conn.ExecContext(ctx, "INSERT INTO system_roles(user_id, role) VALUES (?, 'super_admin') ON CONFLICT(user_id, role) DO NOTHING", savedID)
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("写入超级管理员失败: %w", err)
-	}
-	if created {
-		fmt.Printf("超级管理员创建成功：登录名=%s，用户ID=%s\n", *username, savedID)
-	} else {
-		fmt.Printf("超级管理员密码已重置：登录名=%s，用户ID=%s（旧登录态已失效）\n", *username, savedID)
-	}
-	if mustChange == 1 {
-		fmt.Printf("一次性初始密码（请立即保存，首次登录须修改）：%s\n", pw)
-	}
-	return nil
 }
 
 func runBackupCLI(args []string) error {

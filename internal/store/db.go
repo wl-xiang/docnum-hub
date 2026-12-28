@@ -42,7 +42,7 @@ func sqliteDSN(dbPath string, busyMS int, readOnly bool) string {
 }
 
 func Open(cfg config.Config) (*DB, error) {
-	return OpenPath(filepath.Join(cfg.DataDir, "docnumhub.db"), cfg)
+	return OpenPath(filepath.Join(cfg.DataDir, "Database", "docnumhub.db"), cfg)
 }
 
 func OpenPath(dbPath string, cfg config.Config) (*DB, error) {

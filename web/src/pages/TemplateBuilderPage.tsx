@@ -58,7 +58,7 @@ function PaletteCard({ type, description, icon, onAdd }: { type: BlockType; desc
           <Plus size={14} />
         </button>
       </div>
-      <p className="text-[11px] text-slate-500 m-0 mt-1.5 leading-snug">{description}</p>
+      <p className="text-[11px] text-slate-500 m-0 mt-1 leading-snug">{description}</p>
     </div>
   );
 }
@@ -90,7 +90,7 @@ function SortableNode({ block, index, total, locked, onChangeText, onRemove, onM
       ref={setNodeRef}
       style={style}
       onClick={() => onSelect(block.uid)}
-      className={'node-block px-3 py-2.5 ' + (selected ? 'ring-2 ring-blue-400' : '')}
+      className={'node-block px-2.5 py-2 ' + (selected ? 'ring-2 ring-blue-400' : '')}
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center min-w-0 flex-1">
@@ -386,50 +386,48 @@ export default function TemplateBuilderPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-3 flex-wrap">
+      <div className="flex items-center justify-between mb-2 flex-wrap">
         <div className="flex items-center">
-          <Link to="/templates" className="btn btn-ghost px-2 py-1 text-sm mr-2"><ArrowLeft size={16} className="mr-1" />返回模板</Link>
-          <div>
-            <h1 className="text-lg font-semibold m-0 text-slate-900">{editId ? (locked ? '查看模板（格式已锁定）' : '编辑文号模板') : '新建文号模板'}</h1>
-          </div>
+          <Link to="/templates" className="btn btn-ghost px-2 py-1 text-xs mr-2"><ArrowLeft size={14} className="mr-1" />返回模板</Link>
+          <h1 className="text-base font-semibold m-0 text-slate-900">{editId ? (locked ? '查看模板（格式已锁定）' : '编辑文号模板') : '新建文号模板'}</h1>
         </div>
-        <div className="flex items-center inline-8">
-          {editId && loadedTpl && <Button variant="secondary" onClick={() => setCloneOpen(true)}><CopyPlus size={15} className="mr-1.5" />克隆为新模板</Button>}
-          <Button variant="primary" loading={saving} onClick={save}><Save size={15} className="mr-1.5" />保存模板</Button>
+        <div className="flex items-center inline-6">
+          {editId && loadedTpl && <Button size="sm" variant="secondary" onClick={() => setCloneOpen(true)}><CopyPlus size={14} className="mr-1" />克隆为新模板</Button>}
+          <Button size="sm" variant="primary" loading={saving} onClick={save}><Save size={14} className="mr-1" />保存模板</Button>
         </div>
       </div>
 
       {locked && (
-        <AlertBox kind="info" className="mb-3">
+        <AlertBox kind="info" className="mb-2">
           该模板已产生号码或申请记录，文号结构与年份已锁定。你仍可修改模板名称，或点击右上角「克隆为新模板」生成新年度版本。
         </AlertBox>
       )}
-      {error && <AlertBox kind="error" className="mb-3">{error}</AlertBox>}
+      {error && <AlertBox kind="error" className="mb-2">{error}</AlertBox>}
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveDragId(null)}>
         <div className="builder-grid">
           {/* 左栏：组件面板 */}
           <Card className="builder-pane">
-            <div className="px-4 py-3.5 border-b border-slate-200 shrink-0">
-              <h3 className="font-semibold text-sm m-0 text-slate-800">文号组件库</h3>
-              <p className="text-[11px] text-slate-500 mt-1 mb-0">拖入画布，或点击 + 添加</p>
+            <div className="px-3 py-2 border-b border-slate-200 shrink-0">
+              <h3 className="font-semibold text-[13px] m-0 text-slate-800">文号组件库</h3>
+              <p className="text-[11px] text-slate-500 mt-0.5 mb-0">拖入画布，或点击 + 添加</p>
             </div>
-            <div className="builder-scroll p-3 stack-10">
-              <PaletteCard type="text" icon={<Type size={15} />} description="单位代字、六角括号、连接字等中文文本" onAdd={() => addBlock('text')} />
-              <PaletteCard type="year" icon={<Calendar size={15} />} description="四位年份（如 2026），一个模板限 1 个" onAdd={() => addBlock('year')} />
-              <PaletteCard type="number" icon={<Hash size={15} />} description="自动递增的文号序号，一个模板限 1 个" onAdd={() => addBlock('number')} />
+            <div className="builder-scroll p-2 stack-6">
+              <PaletteCard type="text" icon={<Type size={15} />} description="单位代字、括号等中文文本" onAdd={() => addBlock('text')} />
+              <PaletteCard type="year" icon={<Calendar size={15} />} description="四位年份，每个模板限 1 个" onAdd={() => addBlock('year')} />
+              <PaletteCard type="number" icon={<Hash size={15} />} description="递增序号，每个模板限 1 个" onAdd={() => addBlock('number')} />
 
-              <div className="pt-3 border-t border-slate-200 mt-2">
-                <div className="flex items-center text-xs font-semibold text-slate-600 mb-2">
+              <div className="pt-2 border-t border-slate-200">
+                <div className="flex items-center text-[11px] font-semibold text-slate-600 mb-1.5">
                   <Sparkles size={13} className="mr-1 text-blue-600" />示例模板（一键填充）
                 </div>
-                <div className="stack-6">
+                <div className="stack-4">
                   <Button size="sm" className="w-full" disabled={locked} onClick={() => applyPreset('wen')}>发文格式（带“号”字）</Button>
                   <Button size="sm" className="w-full" disabled={locked} onClick={() => applyPreset('han')}>函件格式（六角括号）</Button>
                   <Button size="sm" className="w-full" disabled={locked} onClick={() => applyPreset('ban')}>便笺编号（简洁格式）</Button>
                 </div>
               </div>
-              <AlertBox kind="info" className="text-[11px] mt-2">
+              <AlertBox kind="info" className="text-[11px]">
                 提示：单位代字可放自由文本；请使用中文六角括号 〔 〕，不要使用半角方括号 [ ]。
               </AlertBox>
             </div>
@@ -437,8 +435,8 @@ export default function TemplateBuilderPage() {
 
           {/* 中栏：参数与画布 */}
           <Card className="builder-pane">
-            <div className="px-4 py-3 border-b border-slate-200 bg-white/70 shrink-0">
-              <div className="grid-cards-3" style={{ gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
+            <div className="builder-config px-3 py-2 border-b border-slate-200 bg-white/70 shrink-0">
+              <div className="grid-cards-3" style={{ gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)', gap: 8 }}>
                 <Field label="模板名称" required>
                   <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} placeholder="如：局机关发文模板" />
                 </Field>
@@ -450,20 +448,20 @@ export default function TemplateBuilderPage() {
                 </Field>
               </div>
               {!editId && (
-                <div className="mt-2 flex items-center text-xs text-slate-500">
-                  <span className="mr-2">模板编码（选填）：</span>
-                  <input className="input-base px-2 py-1 text-xs w-52" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="留空自动生成，如 ZFA-XXXX" maxLength={40} />
+                <div className="mt-1.5 flex items-center text-xs text-slate-500">
+                  <span className="mr-2 shrink-0 whitespace-nowrap">模板编码（选填）：</span>
+                  <input className="input-base px-2 py-1 text-xs shrink-0" style={{ width: 240 }} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="留空自动生成，如 ZFA-XXXX" maxLength={40} />
                 </div>
               )}
             </div>
 
-            <div className="builder-scroll p-4 bg-slate-50/40" ref={setDropRef}>
+            <div className="builder-scroll p-2.5 bg-slate-50/40" ref={setDropRef}>
               <div
-                className={'rounded-xl border border-dashed p-3.5 transition-colors ' + (isOver && activeDragId?.indexOf('palette-') === 0 ? 'border-blue-400 bg-blue-50/60' : 'border-slate-200')}
-                style={{ minHeight: 360 }}
+                className={'rounded-lg border border-dashed p-2.5 transition-colors ' + (isOver && activeDragId?.indexOf('palette-') === 0 ? 'border-blue-400 bg-blue-50/60' : 'border-slate-200')}
+                style={{ minHeight: '100%' }}
               >
                 <SortableContext items={blocks.map((b) => b.uid)} strategy={verticalListSortingStrategy}>
-                  <div className="stack-10">
+                  <div className="stack-6">
                     {blocks.map((b, idx) => (
                       <SortableNode
                         key={b.uid}
@@ -481,12 +479,12 @@ export default function TemplateBuilderPage() {
                   </div>
                 </SortableContext>
                 {blocks.length === 0 && (
-                  <div className="py-16 text-center text-sm text-slate-400">画布为空，请从左侧拖入或点击添加组件</div>
+                  <div className="py-10 text-center text-sm text-slate-400">画布为空，请从左侧拖入或点击添加组件</div>
                 )}
               </div>
             </div>
 
-            <div className="px-4 py-3 border-t border-slate-200 bg-white/90 shrink-0 text-xs flex items-center justify-between">
+            <div className="px-3 py-2 border-t border-slate-200 bg-white/90 shrink-0 text-xs flex items-center justify-between">
               <span className="text-slate-500">共 {blocks.length} 个节点 · 状态：{status === 'active' ? '启用中' : '已停用'}</span>
               {localError ? <span className="text-red-600 font-medium">{localError}</span> : <span className="text-green-700 font-medium">✓ 结构校验通过</span>}
             </div>
@@ -494,21 +492,21 @@ export default function TemplateBuilderPage() {
 
           {/* 右栏：预览与校验 */}
           <Card className="builder-pane builder-preview-col">
-            <div className="px-4 py-3.5 border-b border-slate-200 shrink-0">
-              <h3 className="font-semibold text-sm m-0 text-slate-800">实时预览与校验</h3>
-              <p className="text-[11px] text-slate-500 mt-1 mb-0">样例序号仅用于查看渲染效果</p>
+            <div className="px-3 py-2 border-b border-slate-200 shrink-0">
+              <h3 className="font-semibold text-[13px] m-0 text-slate-800">实时预览与校验</h3>
+              <p className="text-[11px] text-slate-500 mt-0.5 mb-0">样例序号仅用于查看渲染效果</p>
             </div>
-            <div className="builder-scroll p-4 stack-14">
-              <div className="rounded-xl bg-white border border-blue-100 shadow-sm p-4">
-                <div className="flex items-center justify-between mb-2">
+            <div className="builder-scroll p-2.5 stack-8">
+              <div className="rounded-lg bg-white border border-blue-100 shadow-sm p-3">
+                <div className="flex items-center justify-between mb-1.5">
                   <Badge tone="blue">文号预览</Badge>
                   <label className="text-xs text-slate-500 flex items-center">
                     序号
                     <input type="number" min={1} max={999999} value={sampleNumber} onChange={(e) => setSampleNumber(Math.max(1, Number(e.target.value) || 1))} className="ml-1.5 w-16 rounded border border-slate-300 px-1.5 py-0.5 text-xs" />
                   </label>
                 </div>
-                <div className="text-lg font-bold text-slate-900 leading-relaxed break-all py-2">{previewText}</div>
-                <div className="text-[11px] text-slate-400 mt-2">示例展示，最终以提交时分配的真实序号为准</div>
+                <div className="text-lg font-bold text-slate-900 leading-relaxed break-all py-1.5">{previewText}</div>
+                <div className="text-[11px] text-slate-400 mt-1">示例展示，最终以提交时分配的真实序号为准</div>
               </div>
 
               <Field label="选中节点快速编辑">
@@ -519,7 +517,7 @@ export default function TemplateBuilderPage() {
                 })()}
               </Field>
 
-              <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 stack-6 text-xs">
+              <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-2.5 stack-4 text-xs">
                 <div className="font-semibold text-slate-700">实时规则检查</div>
                 <div className={cleanBlocks.filter((b) => b.type === 'number').length === 1 ? 'text-green-700' : 'text-red-600'}>• 文号块恰好 1 个</div>
                 <div className={cleanBlocks.filter((b) => b.type === 'year').length === 1 && !localError ? 'text-green-700' : 'text-slate-500'}>• 四位年份块恰好 1 个且与年份一致</div>

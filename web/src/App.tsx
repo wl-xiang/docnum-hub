@@ -17,6 +17,7 @@ import ExportsPage from './pages/ExportsPage';
 import AuditLogsPage from './pages/AuditLogsPage';
 import AdminUsersPage from './pages/AdminUsersPage';
 import AdminWorkspacesPage from './pages/AdminWorkspacesPage';
+import AdminTestDataPage from './pages/AdminTestDataPage';
 
 function FullPageLoading() {
   return (
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="/admin/users" element={<RequireSuperAdmin><AdminUsersPage /></RequireSuperAdmin>} />
         <Route path="/admin/workspaces" element={<RequireSuperAdmin><AdminWorkspacesPage /></RequireSuperAdmin>} />
         <Route path="/admin/audit" element={<RequireSuperAdmin><AuditLogsPage globalMode /></RequireSuperAdmin>} />
+        <Route path="/admin/test-data" element={<RequireSuperAdmin><AdminTestDataPage /></RequireSuperAdmin>} />
       </Route>
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

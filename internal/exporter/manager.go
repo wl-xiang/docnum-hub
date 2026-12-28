@@ -166,7 +166,7 @@ func (m *Manager) ReloadAll(ctx context.Context) error {
 	for _, s := range list {
 		seen[s.WorkspaceID] = true
 		if err := m.applySchedule(s); err != nil {
-			slog.Error("工作区导出计划注册失败", "workspace_id", s.WorkspaceID, "error", err)
+			slog.Error(fmt.Sprintf("工作区 %s 的导出计划注册失败：%v", s.WorkspaceID, err))
 		}
 	}
 	m.mu.Lock()
@@ -215,7 +215,7 @@ func (m *Manager) applySchedule(s WorkspaceSchedule) error {
 	entryID, err := m.cron.AddFunc(spec, func() {
 		_, _, enqErr := m.Enqueue(context.Background(), wsID, "scheduled", Filter{}, "")
 		if enqErr != nil {
-			slog.Error("定时导出任务入队失败", "workspace_id", wsID, "error", enqErr)
+			slog.Error(fmt.Sprintf("工作区 %s 的定时导出任务入队失败：%v", wsID, enqErr))
 		}
 	})
 	if err != nil {
@@ -318,7 +318,7 @@ func (m *Manager) workerLoop(ctx context.Context) {
 			}
 			ok, err := m.claimOne(ctx)
 			if err != nil {
-				slog.Error("领取导出任务失败", "error", err)
+				slog.Error(fmt.Sprintf("领取导出任务失败：%v", err))
 				break
 			}
 			if !ok {
@@ -354,7 +354,7 @@ func (m *Manager) process(ctx context.Context, jobID string) {
 	var cutoff int64
 	if err := m.db.QueryRowContext(ctx, `SELECT workspace_id, filter_json, file_path, file_name, snapshot_cutoff_at FROM export_jobs WHERE id=?`, jobID).
 		Scan(&wsID, &filterJSON, &filePath, &fileName, &cutoff); err != nil {
-		slog.Error("读取导出任务详情失败", "job_id", jobID, "error", err)
+		slog.Error(fmt.Sprintf("读取导出任务 %s 详情失败：%v", jobID, err))
 		return
 	}
 	var filter Filter
@@ -381,7 +381,7 @@ func (m *Manager) process(ctx context.Context, jobID string) {
 		}
 		now := platform.NowMillis()
 		_, _ = m.db.ExecContext(context.Background(), `UPDATE export_jobs SET status='failed', error_message=?, finished_at=?, updated_at=? WHERE id=?`, msg, now, now, jobID)
-		slog.Error("Excel 导出失败", "job_id", jobID, "workspace_id", wsID, "error", writeErr)
+		slog.Error(fmt.Sprintf("工作区 %s 的导出任务 %s Excel 导出失败：%v", wsID, jobID, writeErr))
 		return
 	}
 
@@ -394,7 +394,7 @@ func (m *Manager) process(ctx context.Context, jobID string) {
 	now := platform.NowMillis()
 	if _, err := m.db.ExecContext(ctx, `UPDATE export_jobs SET status='succeeded', row_count=?, file_size=?, finished_at=?, updated_at=? WHERE id=? AND status='running'`,
 		count, info.Size(), now, now, jobID); err != nil {
-		slog.Error("更新导出成功状态失败", "job_id", jobID, "error", err)
+		slog.Error(fmt.Sprintf("更新导出任务 %s 成功状态失败：%v", jobID, err))
 		return
 	}
 	m.cleanRetention(wsID)

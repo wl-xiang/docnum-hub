@@ -29,47 +29,9 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	body.Name = strings.TrimSpace(body.Name)
-	body.Code = strings.TrimSpace(body.Code)
-	if utf8.RuneCountInString(body.Name) < 2 || utf8.RuneCountInString(body.Name) > 64 {
-		s.fail(w, r, platform.BadRequest("INVALID_WORKSPACE_NAME", "工作区名称长度须为 2–64 个字符"))
-		return
-	}
-	if !workspaceCodePattern.MatchString(body.Code) {
-		s.fail(w, r, platform.BadRequest("INVALID_WORKSPACE_CODE", "工作区编码须为 2–32 位字母、数字、下划线或连字符"))
-		return
-	}
-	id := platform.UUID()
-	now := platform.NowMillis()
 	actor, _ := auth.UserFrom(r.Context())
-	m := s.metaFrom(r)
-	err := s.db.WithWriteTx(r.Context(), func(ctx context.Context, conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx, "INSERT INTO workspaces(id, name, code, status, created_at, updated_at) VALUES (?,?,?,'active',?,?)", id, body.Name, body.Code, now, now); err != nil {
-			return err
-		}
-		if _, err := conn.ExecContext(ctx, `INSERT INTO workspace_settings(workspace_id, export_enabled, export_time, export_timezone, export_retention_count, updated_at)
-VALUES (?, 1, '18:00', 'Asia/Shanghai', ?, ?)`, id, s.cfg.ExportDefaultRetention, now); err != nil {
-			return err
-		}
-		for _, uid := range body.AdminUserIDs {
-			uid = strings.TrimSpace(uid)
-			if uid == "" {
-				continue
-			}
-			var one int
-			err := conn.QueryRowContext(ctx, "SELECT 1 FROM users WHERE id=? AND status='active'", uid).Scan(&one)
-			if err != nil {
-				return platform.BadRequest("INVALID_MEMBER_USER", "指定的初始管理员用户不存在或未启用")
-			}
-			if _, err := conn.ExecContext(ctx, "INSERT INTO workspace_members(workspace_id, user_id, created_at) VALUES (?,?,?)", id, uid, now); err != nil {
-				return err
-			}
-			if _, err := conn.ExecContext(ctx, "INSERT INTO workspace_member_roles(workspace_id, user_id, role) VALUES (?,?,'workspace_admin')", id, uid); err != nil {
-				return err
-			}
-		}
-		return auditlog.Write(ctx, conn, auditlog.Entry{ActorID: actor.ID, Action: "workspace_created", TargetType: "workspace", TargetID: id,
-			After: map[string]any{"name": body.Name, "code": body.Code}, IP: m.IP, UserAgent: m.UserAgent, RequestID: m.RequestID})
+	id, err := s.createWorkspace(r.Context(), createWorkspaceInput{
+		Name: body.Name, Code: body.Code, AdminUserIDs: body.AdminUserIDs, ActorID: actor.ID, Meta: s.metaFrom(r),
 	})
 	if err != nil {
 		if platform.IsUniqueViolation(err) {
@@ -79,8 +41,7 @@ VALUES (?, 1, '18:00', 'Asia/Shanghai', ?, ?)`, id, s.cfg.ExportDefaultRetention
 		}
 		return
 	}
-	_ = s.exporter.ReloadWorkspace(r.Context(), id)
-	platform.WriteJSON(w, 201, map[string]any{"id": id, "name": body.Name, "code": body.Code, "status": "active"})
+	platform.WriteJSON(w, 201, map[string]any{"id": id, "name": strings.TrimSpace(body.Name), "code": strings.TrimSpace(body.Code), "status": "active"})
 }
 
 func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
@@ -241,38 +202,12 @@ func (s *Server) handleAddMember(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := validateRoles(body.Roles); err != nil {
-		s.fail(w, r, err)
-		return
-	}
 	m := s.metaFrom(r)
 	err := s.db.WithWriteTx(r.Context(), func(ctx context.Context, conn *sql.Conn) error {
-		uid := strings.TrimSpace(body.UserID)
-		if uid == "" && strings.TrimSpace(body.Username) != "" {
-			if err := conn.QueryRowContext(ctx, "SELECT id FROM users WHERE username=?", strings.TrimSpace(body.Username)).Scan(&uid); err != nil {
-				return platform.NotFound("USER_NOT_FOUND", "未找到该登录名对应的用户")
-			}
-		}
-		var status string
-		if err := conn.QueryRowContext(ctx, "SELECT status FROM users WHERE id=?", uid).Scan(&status); err != nil {
-			return platform.NotFound("USER_NOT_FOUND", "用户不存在")
-		}
-		if status != "active" {
-			return platform.Conflict("USER_DISABLED", "不能将已停用用户加入工作区")
-		}
-		if _, err := conn.ExecContext(ctx, "INSERT INTO workspace_members(workspace_id, user_id, created_at) VALUES (?,?,?) ON CONFLICT(workspace_id,user_id) DO NOTHING", acc.WorkspaceID, uid, platform.NowMillis()); err != nil {
-			return err
-		}
-		if _, err := conn.ExecContext(ctx, "DELETE FROM workspace_member_roles WHERE workspace_id=? AND user_id=?", acc.WorkspaceID, uid); err != nil {
-			return err
-		}
-		for _, role := range body.Roles {
-			if _, err := conn.ExecContext(ctx, "INSERT INTO workspace_member_roles(workspace_id, user_id, role) VALUES (?,?,?)", acc.WorkspaceID, uid, role); err != nil {
-				return err
-			}
-		}
-		return auditlog.Write(ctx, conn, auditlog.Entry{WorkspaceID: acc.WorkspaceID, ActorID: u.ID, Action: "member_added", TargetType: "user", TargetID: uid,
-			After: map[string]any{"roles": body.Roles}, IP: m.IP, UserAgent: m.UserAgent, RequestID: m.RequestID})
+		return addMemberInTx(ctx, conn, addMemberInput{
+			WorkspaceID: acc.WorkspaceID, UserID: body.UserID, Username: body.Username,
+			Roles: body.Roles, ActorID: u.ID, Meta: m,
+		})
 	})
 	if err != nil {
 		s.fail(w, r, err)

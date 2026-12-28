@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { FileStack, LockKeyhole, ShieldCheck, User } from 'lucide-react';
+import { FileStack, LockKeyhole, User } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/client';
 import { AlertBox, Button, Field, Input } from '../components/ui';
@@ -74,11 +74,7 @@ export default function LoginPage() {
               登 录
             </Button>
           </form>
-          <div className="mt-6 pt-4 border-t border-slate-200/80 flex items-center justify-center text-xs text-slate-500">
-            <ShieldCheck size={14} className="mr-1.5 text-blue-600" />JWT 短时令牌 · bcrypt 加密 · 全程审计留痕
-          </div>
         </div>
-        <p className="text-center text-xs text-slate-500 mt-5 mb-0">首次登录或密码被重置后需先修改密码 · 支持 Chrome 82+</p>
       </div>
     </div>
   );

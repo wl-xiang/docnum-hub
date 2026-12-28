@@ -24,7 +24,7 @@
 
 密码策略：长度 10–72 字节且含字母与数字/符号；新建账号和被重置密码账号 `must_change_password=1`，完成改密前除改密相关接口外一律返回 403 `PASSWORD_CHANGE_REQUIRED`。
 
-首次启动默认超管：当 `users` 表为空且 `default_admin_enabled=true`（默认开启）时，服务自动创建 `admin` / `admin@1234`（可用 `default_admin_password` 或 `DOCNUMHUB_DEFAULT_ADMIN_PASSWORD` 覆盖），`is_super_admin=true`、`must_change_password=true`；已存在任何用户时重启不再重复创建或重置密码。
+内置超级管理员：程序内置固定账号 `admin` / `admin@1234`（不可通过配置或环境变量覆盖）。服务每次启动都会确保该账号存在、启用、为 `super_admin` 且 `must_change_password=false`；若库中密码已不是 `admin@1234`，启动时会重置回 `admin@1234` 并递增 `token_version` 吊销旧会话。
 
 ## 2. 角色模型速记
 
@@ -42,6 +42,7 @@
 | POST | `/admin/users/{uid}/reset-password` | S | body 可空 `{password?}` → `{initial_password,must_change_password:1}`，吊销旧会话 |
 | POST/DELETE | `/admin/users/{uid}/super-admin` | S | 授予/撤销超管，递增 `token_version`，保护最后超管 |
 | GET | `/admin/audit-logs` | S | 全局审计，筛选 `workspace_id,action,date_from,date_to,page,page_size` |
+| POST | `/admin/test-data` | S | 生成随机测试数据：不再直接写库，而是复用真实创建流程创建 2–4 个测试工作区与 6–10 个测试账号（统一密码 `test@1234`、无需改密）——逐个记录 `user_created` 审计；创建工作区时初始化默认导出设置、加入初始管理员、写 `workspace_created` 审计并热注册导出调度；审核员/普通成员/跨工作区成员经真实添加成员流程写入 `member_added` 审计；部分账号加入工作区、部分不加入；最后写一条 `test_data_generated` 汇总审计。返回 `{password,workspace_count,user_count,joined_user_count,unjoined_user_count,workspaces,users}` |
 | GET/POST | `/workspaces` | 登录 / S | 创建 body `{name,code,admin_user_ids?}`；列表返回当前用户可见摘要 |
 | GET/PATCH | `/workspaces/{ws}` | 成员或 S / S | 详情 `{is_member,is_admin,is_reviewer,member_count,pending_count,...}`；修改 `{name,code,status}` |
 | GET/POST | `/workspaces/{ws}/members` | WA 或 S | 添加 body `{user_id? 或 username?, roles:[]}`；`roles` 仅可含 `workspace_admin`、`reviewer` 或空数组 |

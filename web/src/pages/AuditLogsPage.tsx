@@ -14,11 +14,35 @@ function renderJson(value: unknown): string {
   try { return JSON.stringify(value, null, 2); } catch { return String(value); }
 }
 
-const actionSuggestions = [
-  'application_create', 'application_cancel', 'application_approve', 'application_reject', 'application_void',
-  'template_create', 'template_update', 'template_clone', 'template_disable', 'template_enable',
-  'member_add', 'member_roles_update', 'member_remove', 'export_settings_update', 'export_trigger',
-  'user_created', 'password_reset', 'super_admin_granted', 'super_admin_revoked', 'workspace_created',
+const auditActions: Array<{ value: string; label: string }> = [
+  { value: 'application_created', label: '提交取号申请' },
+  { value: 'application_approved', label: '审核通过' },
+  { value: 'application_rejected', label: '审核驳回（回池）' },
+  { value: 'application_cancelled', label: '取消申请（回池）' },
+  { value: 'application_voided', label: '作废已分配文号' },
+  { value: 'number_blocked_display_conflict', label: '号码展示冲突屏蔽' },
+  { value: 'cross_template_collision_blocked', label: '跨模板碰撞安全屏蔽' },
+  { value: 'template_created', label: '创建模板' },
+  { value: 'template_updated', label: '更新模板' },
+  { value: 'template_cloned', label: '克隆模板' },
+  { value: 'template_enabled', label: '启用模板' },
+  { value: 'template_disabled', label: '停用模板' },
+  { value: 'member_added', label: '添加成员' },
+  { value: 'member_roles_updated', label: '调整成员角色' },
+  { value: 'member_removed', label: '移除成员' },
+  { value: 'export_enqueued', label: '导出任务入队' },
+  { value: 'export_settings_updated', label: '修改导出设置' },
+  { value: 'workspace_created', label: '创建工作区' },
+  { value: 'workspace_updated', label: '更新工作区' },
+  { value: 'user_created', label: '创建用户账号' },
+  { value: 'user_updated', label: '更新用户账号' },
+  { value: 'user_password_reset', label: '重置用户密码' },
+  { value: 'password_changed', label: '修改本人密码' },
+  { value: 'super_admin_granted', label: '授予超级管理员' },
+  { value: 'super_admin_revoked', label: '撤销超级管理员' },
+  { value: 'builtin_admin_seeded', label: '创建内置管理员' },
+  { value: 'builtin_admin_reset', label: '重置内置管理员密码' },
+  { value: 'test_data_generated', label: '生成测试数据' },
 ];
 
 export default function AuditLogsPage({ globalMode = false }: { globalMode?: boolean }) {
@@ -53,16 +77,8 @@ export default function AuditLogsPage({ globalMode = false }: { globalMode?: boo
   };
 
   const actionLabel = (a: string) => {
-    const map: Record<string, string> = {
-      application_create: '提交取号申请', application_cancel: '取消申请（回池）', application_approve: '审核通过',
-      application_reject: '审核驳回（回池）', application_void: '作废已分配文号', template_create: '创建模板',
-      template_update: '更新模板', template_clone: '克隆模板', template_disable: '停用模板', template_enable: '启用模板',
-      member_add: '添加成员', member_roles_update: '调整成员角色', member_remove: '移除成员',
-      export_settings_update: '修改导出设置', export_trigger: '触发手动导出', user_created: '创建用户账号',
-      password_reset: '重置密码', super_admin_granted: '授予超级管理员', super_admin_revoked: '撤销超级管理员',
-      workspace_created: '创建工作区', cross_template_collision_blocked: '跨模板碰撞安全屏蔽',
-    };
-    return map[a] || a;
+    const found = auditActions.find((x) => x.value === a);
+    return found ? found.label : a;
   };
 
   return (
@@ -70,17 +86,19 @@ export default function AuditLogsPage({ globalMode = false }: { globalMode?: boo
       <PageHeader title={globalMode ? '全局审计日志' : '工作区审计日志'} subtitle="审计日志只增不改不删，完整记录操作人、对象、前后快照与请求链路 ID" />
 
       <Card>
-        <form onSubmit={submit} className="p-4 border-b border-slate-200 flex flex-wrap items-end stack-10" style={{ marginRight: -12 }}>
-          <div className="mr-3" style={{ width: 200 }}>
-            <Field label="动作代码">
-              <Input value={actionInput} onChange={(e) => setActionInput(e.target.value)} list="audit-actions" placeholder="如 application_approve" />
+        <form onSubmit={submit} className="px-4 pt-3 pb-1 border-b border-slate-200 flex flex-wrap items-end">
+          <div className="mr-2.5 mb-2" style={{ width: 210 }}>
+            <Field label="动作">
+              <Select value={actionInput} onChange={(e) => setActionInput(e.target.value)}>
+                <option value="">全部动作</option>
+                {auditActions.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+              </Select>
             </Field>
           </div>
-          <datalist id="audit-actions">{actionSuggestions.map((a) => <option key={a} value={a}>{a}</option>)}</datalist>
-          <div className="mr-3" style={{ width: 160 }}><Field label="开始日期"><Input type="date" value={fromInput} onChange={(e) => setFromInput(e.target.value)} /></Field></div>
-          <div className="mr-3" style={{ width: 160 }}><Field label="结束日期"><Input type="date" value={toInput} onChange={(e) => setToInput(e.target.value)} /></Field></div>
+          <div className="mr-2.5 mb-2" style={{ width: 156 }}><Field label="开始日期"><Input type="date" value={fromInput} onChange={(e) => setFromInput(e.target.value)} /></Field></div>
+          <div className="mr-2.5 mb-2" style={{ width: 156 }}><Field label="结束日期"><Input type="date" value={toInput} onChange={(e) => setToInput(e.target.value)} /></Field></div>
           {globalMode && (
-            <div className="mr-3" style={{ width: 220 }}>
+            <div className="mr-2.5 mb-2" style={{ width: 220 }}>
               <Field label="所属工作区">
                 <Select value={wsFilter} onChange={(e) => setWsFilter(e.target.value)}>
                   <option value="">全部工作区</option>
@@ -89,8 +107,8 @@ export default function AuditLogsPage({ globalMode = false }: { globalMode?: boo
               </Field>
             </div>
           )}
-          <Button type="submit" variant="primary"><Search size={15} className="mr-1.5" />查询</Button>
-          <Button type="button" onClick={() => { setActionInput(''); setFromInput(''); setToInput(''); setWsFilter(''); setApplied({ action: '', from: '', to: '', ws: '' }); setPage(1); }}>重置</Button>
+          <Button type="submit" variant="primary" className="mr-2 mb-2"><Search size={15} className="mr-1.5" />查询</Button>
+          <Button type="button" className="mb-2" onClick={() => { setActionInput(''); setFromInput(''); setToInput(''); setWsFilter(''); setApplied({ action: '', from: '', to: '', ws: '' }); setPage(1); }}>重置</Button>
         </form>
 
         {q.isLoading ? <Spinner /> : q.data?.items.length ? (

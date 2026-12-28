@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, Copy, Info, Loader2, X, XCircle,
+  AlertCircle, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Copy, Info, Loader2, X, XCircle,
 } from 'lucide-react';
 import { copyText } from '../../api/client';
 import type { AppStatus } from '../../types';
@@ -39,8 +39,307 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
   return <input ref={ref} {...props} className={cn('input-base px-3 py-2', props.className)} />;
 });
 
-export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cn('input-base px-3 py-2', props.className)} />;
+type SelectOptionItem = { value: string; label: string; disabled: boolean };
+
+function optionNodeText(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(optionNodeText).join('');
+  return '';
+}
+
+function collectSelectOptions(children: React.ReactNode): SelectOptionItem[] {
+  const out: SelectOptionItem[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    const el = child as React.ReactElement<{ value?: string | number; disabled?: boolean; children?: React.ReactNode }>;
+    if (el.type === React.Fragment) {
+      out.push(...collectSelectOptions(el.props.children));
+      return;
+    }
+    if (el.type === 'option') {
+      const label = optionNodeText(el.props.children);
+      out.push({
+        value: el.props.value !== undefined ? String(el.props.value) : label,
+        label,
+        disabled: Boolean(el.props.disabled),
+      });
+    }
+  });
+  return out;
+}
+
+function useSelectPopover(open: boolean, triggerRef: React.RefObject<HTMLButtonElement | null>, menuRef: React.RefObject<HTMLDivElement | null>, updatePosition: () => void, onClose: () => void) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDocMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (triggerRef.current && triggerRef.current.contains(target)) return;
+      if (menuRef.current && menuRef.current.contains(target)) return;
+      onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const onViewportChange = (e: Event) => {
+      const target = e.target as Node | null;
+      if (target && menuRef.current && menuRef.current.contains(target)) return;
+      updatePosition();
+    };
+    document.addEventListener('mousedown', onDocMouseDown, true);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown, true);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+    };
+  }, [open, triggerRef, menuRef, updatePosition, onClose]);
+}
+
+function popoverPosition(trigger: HTMLButtonElement | null, itemCount: number): React.CSSProperties {
+  if (!trigger) return {};
+  const rect = trigger.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth;
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  const width = Math.min(Math.max(rect.width, 190), vw - 16);
+  const estHeight = Math.min(itemCount * 38 + 12, 300);
+  const openUp = vh - rect.bottom < estHeight + 12 && rect.top > estHeight + 12;
+  let left = rect.left;
+  if (left + width > vw - 8) left = vw - width - 8;
+  if (left < 8) left = 8;
+  let top = openUp ? rect.top - estHeight - 6 : rect.bottom + 6;
+  if (top < 8) top = 8;
+  if (top + estHeight > vh - 8) top = Math.max(8, vh - estHeight - 8);
+  return { position: 'fixed', left, top, width, maxHeight: 300, zIndex: 1300 };
+}
+
+export type SelectProps = {
+  value?: string | number;
+  onChange?: (e: React.ChangeEvent<HTMLSelectElement>) => void;
+  children?: React.ReactNode;
+  className?: string;
+  style?: React.CSSProperties;
+  disabled?: boolean;
+  compact?: boolean;
+  placeholder?: string;
+  required?: boolean;
+  id?: string;
+  title?: string;
+  'aria-label'?: string;
+};
+
+export function Select(props: SelectProps) {
+  const { value, onChange, children, className, style, disabled, placeholder, compact, id, required, title } = props;
+  const ariaLabel = props['aria-label'];
+  const options = collectSelectOptions(children);
+  const strValue = value !== undefined && value !== null ? String(value) : '';
+  const selected = options.find((o) => o.value === strValue) || null;
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePosition = useCallback(() => {
+    setMenuStyle(popoverPosition(triggerRef.current, options.length));
+  }, [options.length]);
+  const close = useCallback(() => setOpen(false), []);
+  useSelectPopover(open, triggerRef, menuRef, updatePosition, close);
+
+  useEffect(() => {
+    if (!open) return;
+    const active = menuRef.current?.querySelector('[data-active="true"]') as HTMLElement | null;
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+  }, [open, highlight]);
+
+  const openMenu = () => {
+    if (disabled) return;
+    const idx = options.findIndex((o) => o.value === strValue);
+    setHighlight(idx >= 0 ? idx : options.findIndex((o) => !o.disabled));
+    updatePosition();
+    setOpen(true);
+  };
+  const choose = (opt: SelectOptionItem) => {
+    if (opt.disabled) return;
+    setOpen(false);
+    if (opt.value !== strValue && onChange) {
+      onChange({ target: { value: opt.value } } as React.ChangeEvent<HTMLSelectElement>);
+    }
+    if (triggerRef.current) triggerRef.current.focus();
+  };
+  const moveHighlight = (dir: number) => {
+    if (!options.length) return;
+    let i = highlight;
+    for (let step = 0; step < options.length; step++) {
+      i = (i + dir + options.length) % options.length;
+      if (!options[i].disabled) {
+        setHighlight(i);
+        return;
+      }
+    }
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) {
+        openMenu();
+        return;
+      }
+      moveHighlight(e.key === 'ArrowDown' ? 1 : -1);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!open) openMenu();
+      else if (highlight >= 0 && options[highlight]) choose(options[highlight]);
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
+      setOpen(false);
+    }
+  };
+
+  const hasWidthClass = /\bw-/.test(className || '');
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        id={id}
+        disabled={disabled}
+        title={title}
+        aria-label={ariaLabel}
+        aria-required={required ? true : undefined}
+        className={cn('select-trigger', compact ? 'select-trigger-compact px-2.5 text-sm' : 'px-3 py-2', hasWidthClass ? '' : 'w-full', disabled ? 'is-disabled' : '', open ? 'is-open' : '', className)}
+        style={style}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        onKeyDown={onKeyDown}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span className={cn('select-trigger-label', selected ? '' : 'is-placeholder')}>{selected ? selected.label : (placeholder || '请选择')}</span>
+        <ChevronDown size={16} className="select-trigger-arrow" />
+      </button>
+      {open && createPortal(
+        <div ref={menuRef} className="select-menu" style={menuStyle} role="listbox">
+          {options.length === 0 ? (
+            <div className="select-empty">暂无可选项</div>
+          ) : options.map((opt, idx) => (
+            <button
+              key={opt.value + '-' + idx}
+              type="button"
+              role="option"
+              aria-selected={opt.value === strValue}
+              disabled={opt.disabled}
+              data-active={idx === highlight ? 'true' : undefined}
+              className={cn('select-option', opt.value === strValue ? 'is-selected' : '', idx === highlight ? 'is-active' : '', opt.disabled ? 'is-disabled' : '')}
+              onMouseEnter={() => { if (!opt.disabled) setHighlight(idx); }}
+              onClick={() => choose(opt)}
+            >
+              <span className="select-option-label">{opt.label}</span>
+              {opt.value === strValue && <Check size={15} className="select-option-tick" />}
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+export function MultiSelect({ options, value, onChange, placeholder = '请选择', disabled = false, className, compact = false, 'aria-label': ariaLabel }: {
+  options: Array<{ value: string; label: string; disabled?: boolean }>;
+  value: string[];
+  onChange: (values: string[]) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  compact?: boolean;
+  'aria-label'?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePosition = useCallback(() => {
+    setMenuStyle(popoverPosition(triggerRef.current, Math.min(options.length, 8)));
+  }, [options.length]);
+  const close = useCallback(() => setOpen(false), []);
+  useSelectPopover(open, triggerRef, menuRef, updatePosition, close);
+
+  const toggle = (val: string, checked: boolean) => {
+    if (checked) onChange(value.indexOf(val) >= 0 ? value : value.concat(val));
+    else onChange(value.filter((v) => v !== val));
+  };
+  const selectedLabels = options.filter((o) => value.indexOf(o.value) >= 0).map((o) => o.label).join('、');
+  const hasWidthClass = /\bw-/.test(className || '');
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={selectedLabels || undefined}
+        className={cn('select-trigger', compact ? 'select-trigger-compact px-2.5 text-sm' : 'px-3 py-2', hasWidthClass ? '' : 'w-full', disabled ? 'is-disabled' : '', open ? 'is-open' : '', className)}
+        onClick={() => {
+          if (open) setOpen(false);
+          else {
+            updatePosition();
+            setOpen(true);
+          }
+        }}
+      >
+        <span className={cn('select-trigger-label', value.length === 0 ? 'is-placeholder' : '')}>
+          {value.length === 0 ? placeholder : '已选 ' + value.length + ' 项：' + selectedLabels}
+        </span>
+        <ChevronDown size={16} className="select-trigger-arrow" />
+      </button>
+      {open && createPortal(
+        <div ref={menuRef} className="select-menu select-menu-multi" style={menuStyle} role="listbox" aria-multiselectable="true">
+          {options.length === 0 ? (
+            <div className="select-empty">暂无可选项</div>
+          ) : options.map((opt) => {
+            const checked = value.indexOf(opt.value) >= 0;
+            return (
+              <div key={opt.value} role="option" aria-selected={checked} className={cn('select-option select-option-multi', (opt.disabled || disabled) ? 'is-disabled' : '')}>
+                <Checkbox className="w-full" checked={checked} disabled={Boolean(opt.disabled) || disabled} onChange={(v) => toggle(opt.value, v)}>
+                  {opt.label}
+                </Checkbox>
+              </div>
+            );
+          })}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+export function Checkbox({ checked, onChange, disabled = false, className, children, align = 'center' }: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  className?: string;
+  children?: React.ReactNode;
+  align?: 'center' | 'start';
+}) {
+  return (
+    <label className={cn('checkbox-root', align === 'start' ? 'checkbox-align-start' : '', disabled ? 'is-disabled' : '', className)}>
+      <input
+        type="checkbox"
+        className="checkbox-native"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="checkbox-box" aria-hidden="true">{checked && <Check size={12} strokeWidth={3.4} />}</span>
+      {children !== undefined && children !== null && <span className="checkbox-text">{children}</span>}
+    </label>
+  );
 }
 
 export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {

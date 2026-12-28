@@ -17,8 +17,8 @@ import (
 type Config struct {
 	ListenAddr              string   `json:"listen_addr"`
 	DataDir                 string   `json:"data_dir"`
-	BackupDir               string   `json:"backup_dir"`
-	ExportDir               string   `json:"export_dir"`
+	BackupDir               string   `json:"-"`
+	ExportDir               string   `json:"-"`
 	DBBusyTimeoutMS         int      `json:"db_busy_timeout_ms"`
 	WriteQueueTimeoutMS     int      `json:"write_queue_timeout_ms"`
 	TxTimeoutMS             int      `json:"tx_timeout_ms"`
@@ -33,18 +33,15 @@ type Config struct {
 	ExportDefaultRetention  int      `json:"export_default_retention"`
 	TrustedProxies          []string `json:"trusted_proxies"`
 	HTTPSMode               bool     `json:"https_enabled"`
-	DefaultAdminEnabled     bool     `json:"default_admin_enabled"`
-	DefaultAdminUsername    string   `json:"default_admin_username"`
-	DefaultAdminPassword    string   `json:"default_admin_password"`
 	ConfigPath              string   `json:"-"`
 }
 
 func Default(executableDir string) Config {
 	return Config{
 		ListenAddr:              "127.0.0.1:8080",
-		DataDir:                 filepath.Join(executableDir, "data"),
-		BackupDir:               filepath.Join(executableDir, "backups"),
-		ExportDir:               filepath.Join(executableDir, "exports"),
+		DataDir:                 filepath.Join(executableDir, "Data"),
+		BackupDir:               filepath.Join(executableDir, "Data", "Backups"),
+		ExportDir:               filepath.Join(executableDir, "Data", "Exports"),
 		DBBusyTimeoutMS:         10000,
 		WriteQueueTimeoutMS:     10000,
 		TxTimeoutMS:             5000,
@@ -56,9 +53,6 @@ func Default(executableDir string) Config {
 		AutoMigrate:             true,
 		ExportWorkerConcurrency: 2,
 		ExportDefaultRetention:  10,
-		DefaultAdminEnabled:     true,
-		DefaultAdminUsername:    "admin",
-		DefaultAdminPassword:    "admin@1234",
 	}
 }
 
@@ -165,16 +159,6 @@ func Load(args []string) (Config, error) {
 		}
 		cfg.AutoMigrate = v
 	}
-	if v := strings.TrimSpace(os.Getenv("DOCNUMHUB_DEFAULT_ADMIN_USERNAME")); v != "" {
-		cfg.DefaultAdminUsername = v
-	}
-	if v := os.Getenv("DOCNUMHUB_DEFAULT_ADMIN_PASSWORD"); v != "" {
-		cfg.DefaultAdminPassword = v
-	}
-	if strings.TrimSpace(cfg.DefaultAdminUsername) == "" {
-		cfg.DefaultAdminUsername = "admin"
-	}
-	cfg.DefaultAdminUsername = strings.TrimSpace(cfg.DefaultAdminUsername)
 	cfg.ConfigPath = cfgPath
 	baseDir := filepath.Dir(cfgPath)
 	resolveDir := func(p, fallback string) (string, error) {
@@ -186,18 +170,13 @@ func Load(args []string) (Config, error) {
 		}
 		return filepath.Abs(p)
 	}
-	cfg.DataDir, err = resolveDir(cfg.DataDir, "data")
+	cfg.DataDir, err = resolveDir(cfg.DataDir, "Data")
 	if err != nil {
 		return Config{}, err
 	}
-	cfg.BackupDir, err = resolveDir(cfg.BackupDir, "backups")
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.ExportDir, err = resolveDir(cfg.ExportDir, "exports")
-	if err != nil {
-		return Config{}, err
-	}
+	// 所有运行数据统一收敛到 Data 目录下：Data/Backups、Data/Exports、Data/Database。
+	cfg.BackupDir = filepath.Join(cfg.DataDir, "Backups")
+	cfg.ExportDir = filepath.Join(cfg.DataDir, "Exports")
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}

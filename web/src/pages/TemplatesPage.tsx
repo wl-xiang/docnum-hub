@@ -61,9 +61,9 @@ export default function TemplatesPage() {
           <div className="flex items-center inline-8">
             {isFullViewer && (
               <div className="inline-flex rounded-lg bg-slate-100 p-1">
-                <button type="button" onClick={() => setStatusFilter('')} className={'px-3 py-1 text-xs rounded-md border-0 cursor-pointer ' + (!statusFilter ? 'bg-white shadow-sm text-blue-600 font-semibold' : 'bg-transparent text-slate-600')}>全部</button>
-                <button type="button" onClick={() => setStatusFilter('active')} className={'px-3 py-1 text-xs rounded-md border-0 cursor-pointer ' + (statusFilter === 'active' ? 'bg-white shadow-sm text-blue-600 font-semibold' : 'bg-transparent text-slate-600')}>启用中</button>
-                <button type="button" onClick={() => setStatusFilter('disabled')} className={'px-3 py-1 text-xs rounded-md border-0 cursor-pointer ' + (statusFilter === 'disabled' ? 'bg-white shadow-sm text-blue-600 font-semibold' : 'bg-transparent text-slate-600')}>已停用</button>
+                <button type="button" onClick={() => setStatusFilter('')} className={'px-3 py-1 text-xs rounded border-0 cursor-pointer ' + (!statusFilter ? 'bg-white shadow-sm text-blue-600 font-semibold' : 'bg-transparent text-slate-600')}>全部</button>
+                <button type="button" onClick={() => setStatusFilter('active')} className={'px-3 py-1 text-xs rounded border-0 cursor-pointer ' + (statusFilter === 'active' ? 'bg-white shadow-sm text-blue-600 font-semibold' : 'bg-transparent text-slate-600')}>启用中</button>
+                <button type="button" onClick={() => setStatusFilter('disabled')} className={'px-3 py-1 text-xs rounded border-0 cursor-pointer ' + (statusFilter === 'disabled' ? 'bg-white shadow-sm text-blue-600 font-semibold' : 'bg-transparent text-slate-600')}>已停用</button>
               </div>
             )}
             <span className="text-xs text-slate-500">共 {items.length} 个模板</span>

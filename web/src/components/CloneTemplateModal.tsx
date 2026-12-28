@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { apiRequest, ApiError } from '../api/client';
 import type { TemplateItem } from '../types';
-import { AlertBox, Button, Field, Input, Modal, useToast } from './ui';
+import { AlertBox, Button, Checkbox, Field, Input, Modal, useToast } from './ui';
 
 export function CloneTemplateModal({ template, workspaceId, open, onClose, onCloned }: {
   template: TemplateItem | null;
@@ -74,10 +74,9 @@ export function CloneTemplateModal({ template, workspaceId, open, onClose, onClo
         <Field label="新模板名称（选填）" hint="留空则自动替换名称中的年份；若名称无年份则追加目标年份">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={template ? template.name.replace(String(template.year), String(targetYear)) : ''} maxLength={64} />
         </Field>
-        <label className="flex items-center text-sm text-slate-700 cursor-pointer select-none">
-          <input type="checkbox" className="mr-2 h-4 w-4" checked={disableSource} onChange={(e) => setDisableSource(e.target.checked)} />
+        <Checkbox checked={disableSource} onChange={setDisableSource} className="text-sm text-slate-700">
           创建后立即停用旧模板（不影响旧模板已产生的待审核申请）
-        </label>
+        </Checkbox>
         <p className="text-xs text-slate-500 m-0">提示：若目标年份下已经存在完全相同的文号渲染格式，系统会拒绝创建并提示重复。</p>
       </form>
     </Modal>
